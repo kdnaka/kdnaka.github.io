@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="description" content="">
+	<meta name="author" content="">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+	<title>Potree Viewer</title>
+	<link rel="stylesheet" type="text/css" href="build/potree/potree.css">
+	<link rel="stylesheet" type="text/css" href="libs/jquery-ui/jquery-ui.min.css">
+	<link rel="stylesheet" type="text/css" href="libs/openlayers3/ol.css">
+	<link rel="stylesheet" type="text/css" href="libs/spectrum/spectrum.css">
+	<link rel="stylesheet" type="text/css" href="libs/jstree/themes/mixed/style.css">
+	<link rel="stylesheet" type="text/css" href="libs/Cesium/Widgets/CesiumWidget/CesiumWidget.css">
+</head>
+
+<body>
+	<script src="libs/jquery/jquery-3.1.1.min.js"></script>
+	<script src="libs/spectrum/spectrum.js"></script>
+	<script src="libs/jquery-ui/jquery-ui.min.js"></script>
+	<script src="libs/other/BinaryHeap.js"></script>
+	<script src="libs/tween/tween.min.js"></script>
+	<script src="libs/d3/d3.js"></script>
+	<script src="libs/proj4/proj4.js"></script>
+	<script src="libs/openlayers3/ol.js"></script>
+	<script src="libs/i18next/i18next.js"></script>
+	<script src="libs/jstree/jstree.js"></script>
+	<script src="libs/copc/index.js"></script>
+	<script src="build/potree/potree.js"></script>
+	<script src="libs/plasio/js/laslaz.js"></script>
+	<script src="libs/Cesium/Cesium.js"></script>
+	<!-- INCLUDE ADDITIONAL DEPENDENCIES HERE -->
+
+	<!-- INCLUDE SETTINGS HERE -->
+
+	<div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0px; top: 0px; ">
+		<div id="potree_render_area" style="background-image: url('./build/potree/resources/images/background.jpg');">
+			<div id="cesiumContainer" style="position: absolute; width: 100%; height: 100%; background-color:green">
+			</div>
+		</div>
+		<div id="potree_sidebar_container"></div>
+	</div>
+
+	<script type="module">
+		import * as THREE from "./libs/three.js/build/three.module.js";
+
+		// Cesium
+		Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI0ZDZmODg2OS1kZjBkLTQ3YTgtOTdkYS0yYmQ5NDY0MmQwZGYiLCJpZCI6NDY3ODg1LCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3ODY2ODgxNTR9.wnb1FzTfKkcGcFmK_YWPTzOLuqc9WlYfRTAp7b2TAvI';
+
+		window.cesiumViewer = new Cesium.Viewer('cesiumContainer', {
+			useDefaultRenderLoop: false,
+			animation: false,
+			baseLayerPicker: false,
+			fullscreenButton: false,
+			geocoder: false,
+			homeButton: false,
+			infoBox: false,
+			sceneModePicker: false,
+			selectionIndicator: false,
+			timeline: false,
+			navigationHelpButton: false,
+			imageryProvider: Cesium.OpenStreetMapImageryProvider({ url: 'https://a.tile.openstreetmap.org/' }),
+			terrainShadows: Cesium.ShadowMode.DISABLED,
+		});
+
+		// Potree
+		window.potreeViewer = new Potree.Viewer(document.getElementById("potree_render_area"), {
+			useDefaultRenderLoop: false
+		});
+		potreeViewer.setEDLEnabled(false);
+		potreeViewer.setFOV(60);
+		potreeViewer.setPointBudget(999_999);
+		potreeViewer.setMinNodeSize(0);
+		potreeViewer.loadSettingsFromURL();
+		potreeViewer.setBackground("skybox");
+		potreeViewer.setDescription(`Utah State Capitol Building in Salt Lake City, Utah from <a href="https://opentopography.org/">OpenTopography</a>`);
+		potreeViewer.loadGUI(() => {
+			potreeViewer.setLanguage('en');
+			$("#menu_scene").next().show();
+			$("#menu_about").next().show();
+			// potreeViewer.toggleSidebar();
+			potreeViewer.compass.setVisible(true);
+
+			let section = $(`
+				<h3 id="menu_intro"><span>Intro</span></h3>
+				<div></div>
+			`);
+			let content = section.last();
+			content.html(`
+			<ul class="pv-menu-list">
+				<li><b>Welcome!</b></li>
+				<li>Drag while holding the <i>Left</i> mouse button to <span class="highlight"><i>rotate</i></span> the scene.</li>
+				<li>Drag while holding the <i>Right</i> mouse button to <span class="highlight"><i>pan</i></span> the scene.</li>
+				<br>
+				<li><b>Bonus #1</b></li>
+				<li class="pair">Click the item name [ <span class="highlight">animation</span> ] in the object tree.</li>
+				<li class="dim">(<i>Scene > Objects > Other</i>)</li>
+				<li class="pair">Then, scroll down to click the [ <span class="highlight">play</span> ] button to start a virtual tour.</li>
+				<li class="dim">(<i>Scene > Properties</i>)</li>
+				<br>
+				<li class="pair">Note: Toggle the [ <span class="highlight">route</span> ] checkbox to hide/see the path from Google Maps.</li>
+				<li class="dim">(<i>Scene > Objects > Vectors</i>)</li>
+				<br>
+				<li><b>Bonus #2</b></li>
+				<li class="pair">Switch to the [ <span class="highlight">None</span> ] background to see the Cesium globe.</li>
+				<li class="dim">(<i>Appearance > Background</i>)</li>
+			</ul>
+			`);
+			section.first().click(() => content.slideToggle());
+			section.insertBefore($('#menu_appearance'));
+		});
+
+		Potree.loadPointCloud("https://object.cloud.sdsc.edu/v1/AUTH_opentopography/www/education/ept/sampleUT/ept.json", "UT State Capitol", function (e) {
+			let pointcloud = e.pointcloud;
+			let scene = potreeViewer.scene;
+			let material = pointcloud.material;
+
+			scene.addPointCloud(pointcloud);
+
+			material.size = 0.55;
+			material.minSize = 0.25;
+			material.maxSize = 0.75;
+			material.pointSizeType = Potree.PointSizeType.ADAPTIVE;
+			// material.size = 10;
+			// material.pointSizeType = Potree.PointSizeType.FIXED;
+			material.shape = Potree.PointShape.SQUARE;
+
+			scene.view.setView(
+				[425594.2377722762, 4514007.262227723, 2098.0435470277107], // far southeast high angle
+				//[425474.22135349785, 4514115.266146502, 1942.27285931230305], // southeast high angle
+				[425050.440, 4514503.010, 1384.830],
+			);
+
+			//potreeViewer.onGUILoaded(() => { });
+
+			let pointcloudProjection = e.pointcloud.projection;
+			let mapProjection = proj4.defs("WGS84");
+			window.toMap = proj4(pointcloudProjection, mapProjection);
+			window.toScene = proj4(mapProjection, pointcloudProjection);
+		});
+
+		// Potree--Cesium Synchronization
+		function loop(timestamp) {
+			requestAnimationFrame(loop);
+			potreeViewer.update(potreeViewer.clock.getDelta(), timestamp);
+			potreeViewer.render();
+
+			if (window.toMap !== undefined) {
+				let camera = potreeViewer.scene.getActiveCamera();
+
+				let pPos = new THREE.Vector3(0, 0, 0).applyMatrix4(camera.matrixWorld);
+				let pRight = new THREE.Vector3(600, 0, 0).applyMatrix4(camera.matrixWorld);
+				let pUp = new THREE.Vector3(0, 600, 0).applyMatrix4(camera.matrixWorld);
+				let pTarget = potreeViewer.scene.view.getPivot();
+
+				let toCes = (pos) => {
+					let xy = [pos.x, pos.y];
+					let height = pos.z;
+					let deg = toMap.forward(xy);
+					let cPos = Cesium.Cartesian3.fromDegrees(...deg, height);
+					return cPos;
+				};
+
+				let cPos = toCes(pPos);
+				let cUpTarget = toCes(pUp);
+				let cTarget = toCes(pTarget);
+
+				let cDir = Cesium.Cartesian3.subtract(cTarget, cPos, new Cesium.Cartesian3());
+				let cUp = Cesium.Cartesian3.subtract(cUpTarget, cPos, new Cesium.Cartesian3());
+				cDir = Cesium.Cartesian3.normalize(cDir, new Cesium.Cartesian3());
+				cUp = Cesium.Cartesian3.normalize(cUp, new Cesium.Cartesian3());
+				cesiumViewer.camera.setView({
+					destination: cPos,
+					orientation: {
+						direction: cDir,
+						up: cUp,
+					}
+				});
+
+				let aspect = potreeViewer.scene.getActiveCamera().aspect;
+				if (aspect < 1) {
+					let fovy = Math.PI * (potreeViewer.scene.getActiveCamera().fov / 180);
+					cesiumViewer.camera.frustum.fov = fovy;
+				} else {
+					let fovy = Math.PI * (potreeViewer.scene.getActiveCamera().fov / 180);
+					let fovx = Math.atan(Math.tan(0.5 * fovy) * aspect) * 2
+					cesiumViewer.camera.frustum.fov = fovx;
+				}
+
+				cesiumViewer.render();
+			}
+		}
+		requestAnimationFrame(loop);
+	</script>
+
+	<script type="module">
+		import * as THREE from "./libs/three.js/build/three.module.js";
+		import { coordinates } from "./data/path.js";
+
+		// Camera Animation Object
+		const animation = new Potree.CameraAnimation(potreeViewer);
+
+		for (let i = 0; i < coordinates.length - 1; i++) {
+			const cp = animation.createControlPoint();
+			cp.position.set(coordinates[i][0], coordinates[i][1], coordinates[i][2] + 3.5);
+			cp.target.set(
+				coordinates[i][0] * 0.001 + coordinates[i + 1][0] * 0.999,
+				coordinates[i][1] * 0.001 + coordinates[i + 1][1] * 0.999,
+				coordinates[i][2] * 0.001 + coordinates[i + 1][2] * 0.999 + 3.0
+			);
+		}
+		animation.setDuration(90);
+		animation.setVisible(false);
+
+		potreeViewer.scene.addCameraAnimation(animation);
+
+		// GeoPackage Vector
+		proj4.defs("WGS84", "+proj=longlat +ellps=WGS84 +datum=WGS84 +no_defs");
+		proj4.defs("pointcloud", "+proj=utm +zone=12 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs"); //EPSG:26912
+		const params = {
+			transform: proj4("WGS84", "pointcloud"),
+		};
+
+		const geopackage = await Potree.GeoPackageLoader.loadUrl("./data/googlemaps.gpkg", params);
+		potreeViewer.scene.addGeopackage(geopackage);
+	</script>
+</body>
+
+</html>
